@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Banc de stockage thermique</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Disposition : bandeau de titre, onglets, un panneau de travail à la fois. */
+  --bg: #f2f4f6;
+  --surface: #ffffff;
+  --ink: #16202a;
+  --muted: #586675;
+  --line: #d8dee5;
+  --accent: #0b6e79;
+  --accent-soft: #dff0f2;
+  --heat: #c2410c;
+  --ok: #26734a;
+  --warn: #95560a;
+  --font-display: "IBM Plex Sans Condensed", "Arial Narrow", sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f161d; --surface: #17212b; --ink: #e6ebf0; --muted: #9aa8b6; --line: #2a3745;
+    --accent: #52c1cd; --accent-soft: #14343a; --heat: #ff8a50; --ok: #5ccb8d; --warn: #e8a350;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f161d; --surface: #17212b; --ink: #e6ebf0; --muted: #9aa8b6; --line: #2a3745;
+  --accent: #52c1cd; --accent-soft: #14343a; --heat: #ff8a50; --ok: #5ccb8d; --warn: #e8a350;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 400 16px/1.55 var(--font-body); }
+h1, h2, h3 { font-family: var(--font-display); line-height: 1.15; text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(1.7rem, 4vw, 2.4rem); font-weight: 700; }
+h2 { font-size: 1.5rem; font-weight: 700; margin-bottom: 0.75rem; }
+h3 { font-size: 1.1rem; font-weight: 600; margin-bottom: 0.4rem; }
+p { margin: 0 0 0.8rem; max-width: 70ch; }
+a { color: var(--accent); }
+code, .mono { font-family: var(--font-mono); font-size: 0.9em; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
+header { background: var(--surface); border-bottom: 1px solid var(--line); }
+.top { padding: 22px 0 14px; display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: baseline; justify-content: space-between; }
+.top .meta { color: var(--muted); font-size: 0.9rem; }
+nav { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 0; }
+nav button { font: 500 0.95rem var(--font-body); color: var(--muted); background: none; border: 0; border-bottom: 3px solid transparent; padding: 10px 14px; cursor: pointer; white-space: nowrap; }
+nav button:hover { color: var(--ink); }
+nav button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+main { padding: 24px 0 64px; }
+.panel[hidden] { display: none; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 18px; }
+.grid { display: grid; gap: 16px; }
+.g3 { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.g2 { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+.stack { display: flex; flex-direction: column; gap: 16px; }
+.eq { display: block; font-family: var(--font-mono); font-size: 0.88rem; background: var(--accent-soft); border-radius: 6px; padding: 8px 10px; margin: 8px 0; overflow-x: auto; white-space: pre; }
+.lead { font-size: 1.1rem; max-width: 75ch; }
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: 0.82rem; text-transform: none; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
+.pill { display: inline-block; font-size: 0.78rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
+.pill.ok { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+.pill.warn { background: color-mix(in srgb, var(--warn) 20%, transparent); color: var(--warn); }
+.pill.heat { background: color-mix(in srgb, var(--heat) 18%, transparent); color: var(--heat); }
+.alert { border-left: 4px solid var(--warn); background: color-mix(in srgb, var(--warn) 10%, var(--surface)); padding: 10px 14px; border-radius: 0 6px 6px 0; margin: 12px 0; }
+.alert.danger { border-left-color: var(--heat); background: color-mix(in srgb, var(--heat) 10%, var(--surface)); }
+.alert strong { display: block; }
+.form { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 12px; }
+label { display: flex; flex-direction: column; gap: 3px; font-size: 0.82rem; color: var(--muted); }
+input, select, textarea { font: 400 0.95rem var(--font-mono); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 6px 8px; width: 100%; }
+textarea { min-height: 140px; resize: vertical; font-size: 0.8rem; }
+button.act { font: 500 0.92rem var(--font-body); background: var(--accent); color: var(--bg); border: 0; border-radius: 6px; padding: 8px 14px; cursor: pointer; }
+button.act.alt { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+.canvaswrap { position: relative; width: 100%; height: 320px; }
+canvas { width: 100%; height: 100%; display: block; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.kpi { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--surface); }
+.kpi .v { font: 500 1.35rem var(--font-mono); }
+.kpi .l { font-size: 0.8rem; color: var(--muted); }
+.steps { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.steps li label { flex-direction: row; align-items: flex-start; gap: 10px; color: var(--ink); font-size: 0.97rem; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+.steps li label:hover { background: var(--accent-soft); }
+.steps input { width: 18px; height: 18px; margin-top: 3px; flex: none; accent-color: var(--accent); }
+.steps li.done span { color: var(--muted); text-decoration: line-through; }
+.bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.bar > div { height: 100%; background: var(--accent); width: 0; transition: width 0.2s; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.82rem; color: var(--muted); margin-top: 6px; }
+.legend i { display: inline-block; width: 18px; height: 3px; margin-right: 6px; vertical-align: middle; }
+.small { font-size: 0.85rem; color: var(--muted); }
+.tl { display: grid; grid-template-columns: 96px 1fr; gap: 6px 14px; }
+.tl .t { font-family: var(--font-mono); color: var(--accent); font-size: 0.9rem; }
+@media (prefers-reduced-motion: reduce) { .bar > div { transition: none; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h1>Banc de stockage thermique</h1>
+        <div class="meta">MECA0002, ULiège, 2026-2027 · chauffer des blocs solides avec un fer à lisser</div>
+      </div>
+      <div class="meta" id="echeance"></div>
+    </div>
+    <nav role="tablist" aria-label="Sections">
+      <button role="tab" data-tab="projet">Le projet</button>
+      <button role="tab" data-tab="dimensionnement">Dimensionnement</button>
+      <button role="tab" data-tab="protocole">Protocole</button>
+      <button role="tab" data-tab="analyse">Analyse des mesures</button>
+      <button role="tab" data-tab="rapport">Rapport et vidéo</button>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+
+<!-- ===================== PROJET ===================== -->
+<section class="panel stack" id="p-projet">
+  <div>
+    <h2>Ce qu'on fait, en une page</h2>
+    <p class="lead">On chauffe successivement quatre blocs de même forme (aluminium, cuivre, acier, brique) entre les deux plaques d'un fer à lisser, on débranche, puis on suit leur refroidissement. On mesure l'énergie électrique consommée et les températures. On compare ensuite ce qui a été <strong>stocké</strong> dans chaque bloc (premier principe) et ce qui a été <strong>perdu en qualité</strong> en chemin (second principe).</p>
+  </div>
+
+  <div class="grid g3">
+    <div class="card">
+      <h3>1. Chauffer</h3>
+      <p>Le fer transforme l'électricité en chaleur par effet Joule. Son thermostat coupe et rétablit le courant autour de sa consigne (jusqu'à 200 °C). On mesure l'énergie avec un wattmètre de prise.</p>
+      <span class="eq">E_el = ∫ P dt</span>
+    </div>
+    <div class="card">
+      <h3>2. Stocker (premier principe)</h3>
+      <p>L'énergie se retrouve dans le bloc, dans les plaques du fer, ou part vers l'ambiance. Rien ne se perd, tout se comptabilise.</p>
+      <span class="eq">E_el = m·cp·ΔT_bloc + C_f·ΔT_plaque + Q_pertes</span>
+    </div>
+    <div class="card">
+      <h3>3. Dégrader (second principe)</h3>
+      <p>De l'électricité (travail pur) devient de la chaleur à 100 °C : l'énergie est conservée, mais sa capacité à produire du travail s'effondre. L'entropie créée chiffre cette dégradation.</p>
+      <span class="eq">S_gen = ΔS_bloc + ΔS_fer + Q/T0
+Ex_détruite = T0·S_gen
+η_ex = m·cp·[ΔT − T0·ln(Tf/Ti)] / E_el</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Allure d'un essai (simulation, aluminium)</h3>
+    <div class="canvaswrap"><canvas id="cv-allure" aria-label="Courbes de température simulées d'un essai"></canvas></div>
+    <div class="legend" id="lg-allure"></div>
+    <p class="small" style="margin-top:8px">Chauffe à puissance quasi constante, attente fer serré pour que plaques et bloc s'équilibrent, puis retrait du fer et refroidissement du bloc seul. La pente du refroidissement donne la constante de temps τ = m·cp / hA.</p>
+  </div>
+
+  <div class="card">
+    <h3>Pourquoi le fer à lisser change la fiche de départ</h3>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Point</th><th>Fiche initiale (résistance + alim de labo)</th><th>Avec le fer à lisser</th></tr></thead>
+      <tbody>
+        <tr><td>Alimentation</td><td>12–24 V réglable</td><td>Secteur 230 V : on ne l'ouvre jamais, on mesure sur la prise</td></tr>
+        <tr><td>Puissance</td><td>Constante, P = U·I</td><td>Cyclée par le thermostat ; énergie lue au wattmètre (Wh)</td></tr>
+        <tr><td>Source de chaleur</td><td>Cartouche dans le bloc</td><td>Deux plaques qui serrent le bloc, avec leur propre inertie C_f à mesurer (essai à vide)</td></tr>
+        <tr><td>Isolant</td><td>Polystyrène</td><td>Laine de roche : le polystyrène fond vers 90–100 °C</td></tr>
+        <tr><td>Température</td><td>Ajustable par la tension</td><td>Limitée par la consigne du fer (≤ 200 °C) ; on vise 100 °C pour les blocs</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+
+  <div class="card">
+    <h3>Exigences de l'énoncé et comment on les remplit</h3>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Exigence</th><th>Réponse</th><th>Statut</th></tr></thead>
+      <tbody>
+        <tr><td>Premier et second principes</td><td>Bilan d'énergie, entropie créée, exergie détruite et rendement exergétique</td><td><span class="pill ok">couvert</span></td></tr>
+        <tr><td>Au moins 3 mesures de natures différentes</td><td>Température (3 sondes), masse, temps, énergie électrique</td><td><span class="pill ok">couvert</span></td></tr>
+        <tr><td>Une forme d'énergie thermique</td><td>Chaleur stockée dans les solides, pertes vers l'ambiance</td><td><span class="pill ok">couvert</span></td></tr>
+        <tr><td>Code pour le dimensionnement</td><td><code>dimensionnement.py</code> (modèle à deux capacités avec thermostat)</td><td><span class="pill ok">couvert</span></td></tr>
+        <tr><td>Code pour l'analyse</td><td><code>analyse.py</code> (bilans, ajustement exponentiel, Monte-Carlo)</td><td><span class="pill ok">couvert</span></td></tr>
+        <tr><td>Ordres de grandeur</td><td>Onglet Dimensionnement : masses, énergies, puissances, durées, Biot</td><td><span class="pill ok">couvert</span></td></tr>
+        <tr><td>Au moins deux matériaux, propriétés calculées</td><td>Quatre matériaux, propriétés dans <code>thermo_lib.py</code> (à sourcer)</td><td><span class="pill warn">citer vos sources</span></td></tr>
+        <tr><td>Régime transitoire</td><td>Chauffe et refroidissement</td><td><span class="pill ok">couvert</span></td></tr>
+        <tr><td>Régime établi (si possible)</td><td>Palier thermostaté de l'aluminium : P moyenne = pertes</td><td><span class="pill warn">essai optionnel</span></td></tr>
+        <tr><td>Incertitudes</td><td>Propagation Monte-Carlo sur toutes les grandeurs</td><td><span class="pill ok">couvert</span></td></tr>
+      </tbody>
+    </table></div>
+  </div>
+
+  <div class="card">
+    <h3>Planning jusqu'au dépôt</h3>
+    <div class="tl">
+      <div class="t">28 nov – 4 déc</div><div>Fer et matériel en main, lecture de la puissance sur l'étiquette, usinage ou découpe des blocs, pesée, test des sondes (eau glacée, eau bouillante), sécurité validée avec l'équipe encadrante.</div>
+      <div class="t">5 – 11 déc</div><div>Essai à vide, puis les quatre blocs. Répéter au moins deux fois l'aluminium pour estimer la dispersion.</div>
+      <div class="t">12 – 17 déc</div><div>Analyse avec <code>analyse.py</code>, figures, rédaction du rapport, tournage de la vidéo de 120 s.</div>
+      <div class="t">18 – 19 déc</div><div>Relecture, vérification des équations, dépôt anticipé.</div>
+      <div class="t">20 déc (dimanche)</div><div>Date limite sur eCampus : L1 vidéo, L2 rapport, L3 codes commentés.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== DIMENSIONNEMENT ===================== -->
+<section class="panel stack" id="p-dimensionnement" hidden>
+  <div>
+    <h2>Dimensionnement avant montage</h2>
+    <p>Mêmes équations que <code>dimensionnement.py</code>. Les valeurs de départ sont des estimations : remplacez la puissance par celle de l'étiquette du fer et C_f, G, h_f par vos mesures de l'essai à vide.</p>
+  </div>
+
+  <div class="card">
+    <h3>Fer et conditions</h3>
+    <div class="form">
+      <label>Puissance P [W]<input id="in-P" type="number" step="1" value="50"></label>
+      <label>Capacité plaques C_f [J/K]<input id="in-Cf" type="number" step="5" value="150"></label>
+      <label>Contact plaque-bloc G [W/K]<input id="in-G" type="number" step="0.5" value="5"></label>
+      <label>Pertes fer h_f [W/K]<input id="in-hf" type="number" step="0.01" value="0.12"></label>
+      <label>Pertes bloc seul h_b [W/K]<input id="in-hb" type="number" step="0.01" value="0.08"></label>
+      <label>T ambiante [°C]<input id="in-Tamb" type="number" step="1" value="20"></label>
+      <label>Consigne thermostat [°C]<input id="in-Tset" type="number" step="5" value="200"></label>
+      <label>Hystérésis [K]<input id="in-hyst" type="number" step="1" value="10"></label>
+      <label>T cible du bloc [°C]<input id="in-cible" type="number" step="5" value="100"></label>
+      <label>Attente fer serré [s]<input id="in-attente" type="number" step="10" value="150"></label>
+    </div>
+    <h3 style="margin-top:16px">Bloc (mm)</h3>
+    <div class="form">
+      <label>Longueur L<input id="in-L" type="number" step="5" value="100"></label>
+      <label>Largeur l<input id="in-l" type="number" step="1" value="25"></label>
+      <label>Épaisseur e<input id="in-e" type="number" step="1" value="15"></label>
+    </div>
+    <p class="small" style="margin-top:8px">Les plaques d'un fer standard font environ 25 × 100 mm : un bloc de cette taille tient entre elles. Vérifiez la vôtre.</p>
+  </div>
+
+  <div class="card">
+    <h3>Propriétés des matériaux (modifiables)</h3>
+    <div class="tablewrap"><table id="tb-mat">
+      <thead><tr><th>Matériau</th><th class="num">ρ [kg/m³]</th><th class="num">cp [J/kg/K]</th><th class="num">k [W/m/K]</th><th class="num">u(cp) relative</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <p class="small" style="margin-top:8px">Valeurs de référence autour de 25 °C. À remplacer par vos sources (cours, EES, CoolProp, fiches fournisseur) et à citer dans le rapport. u(cp) couvre la dérive jusqu'à 100 °C.</p>
+  </div>
+
+  <div class="card">
+    <h3>Ordres de grandeur par matériau</h3>
+    <div class="tablewrap"><table id="tb-res">
+      <thead><tr>
+        <th>Matériau</th><th class="num">m [g]</th><th class="num">C_b [J/K]</th><th class="num">E_bloc [kJ]</th>
+        <th class="num">t_min [s]</th><th class="num">t_off [s]</th><th class="num">E_el [Wh]</th>
+        <th class="num">Bi</th><th class="num">t_diff [s]</th><th class="num">τ refr. [min]</th>
+      </tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <div id="dim-alertes"></div>
+    <p class="small">t_min : chauffe sans aucune perte. t_off : durée simulée avec pertes, inertie du fer et contact. Bi : Biot pour un refroidissement dans l'air (h = 10 W/m²/K), modèle à température uniforme valable si Bi &lt; 0,1. t_diff : temps pour que la chaleur traverse la demi-épaisseur.</p>
+  </div>
+
+  <div class="card">
+    <h3>Simulation pour un matériau</h3>
+    <label style="max-width:240px">Matériau<select id="in-matsim"></select></label>
+    <div class="canvaswrap" style="margin-top:10px"><canvas id="cv-sim" aria-label="Température du bloc et des plaques simulées"></canvas></div>
+    <div class="legend" id="lg-sim"></div>
+    <div class="kpis" id="kpi-sim" style="margin-top:12px"></div>
+  </div>
+</section>
+
+<!-- ===================== PROTOCOLE ===================== -->
+<section class="panel stack" id="p-protocole" hidden>
+  <div>
+    <h2>Marche à suivre</h2>
+    <p>Cochez au fur et à mesure : l'état reste sur cet appareil.</p>
+    <div class="bar" aria-hidden="true"><div id="bar-prog"></div></div>
+    <div class="small" id="txt-prog" style="margin-top:4px"></div>
+  </div>
+
+  <div class="alert danger">
+    <strong>Sécurité : le fer fonctionne sur le secteur et dépasse 150 °C</strong>
+    Ne l'ouvrez jamais. Branchez-le sur une prise avec différentiel, posé sur une surface qui résiste à la chaleur, jamais sans surveillance. Contrôlez au multimètre qu'il n'y a aucune continuité entre les plaques et les broches de la fiche avant d'y toucher avec une sonde. En cas de doute, contactez l'équipe encadrante, comme l'énoncé le demande.
+  </div>
+
+  <div id="steps" class="stack"></div>
+
+  <div class="card">
+    <h3>Câblage de l'Arduino (3 modules MAX31855)</h3>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Module</th><th>Broche Arduino Uno</th></tr></thead>
+      <tbody>
+        <tr><td>VCC et GND (les trois)</td><td>3,3 V (ou 5 V selon le module) et GND</td></tr>
+        <tr><td>SCK et SO (communs)</td><td>D13 et D12</td></tr>
+        <tr><td>CS bloc</td><td>D10</td></tr>
+        <tr><td>CS plaque du fer</td><td>D9</td></tr>
+        <tr><td>CS ambiante</td><td>D8</td></tr>
+      </tbody>
+    </table></div>
+    <p class="small" style="margin-top:8px">Croquis fourni : <code>acquisition_arduino.ino</code>. Il écrit <code>t_s,Tb_C,Tplaque_C,Tamb_C,E_Wh</code> sur le port série ; copiez la sortie dans un fichier .csv et remplissez la colonne E_Wh avec les relevés du wattmètre. Le croquis n'a pas été testé sur matériel : vérifiez les sondes à 0 °C et à 100 °C.</p>
+  </div>
+</section>
+
+<!-- ===================== ANALYSE ===================== -->
+<section class="panel stack" id="p-analyse" hidden>
+  <div>
+    <h2>Analyse d'un essai</h2>
+    <p>Même méthode que <code>analyse.py</code> : bilans, ajustement du refroidissement, propagation d'incertitudes par Monte-Carlo (5 000 tirages ici). Les données chargées au départ sont <strong>simulées</strong> : elles servent à tester l'outil, pas au rapport. Pour plusieurs matériaux et les figures du rapport, utilisez le programme Python.</p>
+  </div>
+
+  <div class="card">
+    <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:10px">
+      <button class="act" id="btn-run" type="button">Analyser</button>
+      <button class="act alt" id="btn-demo" type="button">Recharger l'exemple simulé</button>
+      <label style="flex-direction:row; align-items:center; gap:8px">Fichier CSV<input id="in-file" type="file" accept=".csv,text/csv,text/plain" style="width:auto"></label>
+    </div>
+    <label>Données (colonnes : t_s, Tb_C, Tplaque_C, Tamb_C, E_Wh ; cellules E_Wh vides autorisées)
+      <textarea id="in-csv" spellcheck="false"></textarea>
+    </label>
+    <h3 style="margin-top:14px">Paramètres de l'essai</h3>
+    <div class="form">
+      <label>Matériau<select id="a-mat"></select></label>
+      <label>Masse [g]<input id="a-m" type="number" step="0.01" value="101.3"></label>
+      <label>t_off, fer débranché [s]<input id="a-toff" type="number" step="5" value="0"></label>
+      <label>t_retrait, fer écarté [s]<input id="a-tret" type="number" step="5" value="0"></label>
+      <label>C_f [J/K]<input id="a-Cf" type="number" step="1" value="175"></label>
+      <label>u(C_f) [J/K]<input id="a-uCf" type="number" step="1" value="25"></label>
+      <label>σ température [°C]<input id="a-sT" type="number" step="0.1" value="1"></label>
+      <label>σ masse [g]<input id="a-sm" type="number" step="0.01" value="0.1"></label>
+      <label>σ relative wattmètre<input id="a-sE" type="number" step="0.005" value="0.02"></label>
+      <label>Résolution wattmètre [Wh]<input id="a-res" type="number" step="0.01" value="0.01"></label>
+    </div>
+    <div class="alert" style="margin-top:12px">
+      <strong>Obtenir C_f</strong>
+      Chauffez le fer fermé sans bloc, relevez l'énergie consommée E (Wh) quand la plaque a pris ΔT = 40 K : C_f = E·3600 / ΔT. Les pertes gonflent un peu cette valeur (environ 10 %), d'où u(C_f) ≥ 12 %.
+      <div class="form" style="margin-top:8px; max-width:420px">
+        <label>E à vide [Wh]<input id="c-E" type="number" step="0.01" value="2.04"></label>
+        <label>ΔT plaque [K]<input id="c-dT" type="number" step="1" value="40"></label>
+      </div>
+      <div class="mono" id="c-out" style="margin-top:6px"></div>
+    </div>
+  </div>
+
+  <div id="a-warn"></div>
+
+  <div class="card">
+    <h3>Résultats (moyenne ± 1 σ)</h3>
+    <div class="tablewrap"><table id="tb-a"><thead><tr><th>Grandeur</th><th class="num">Valeur</th><th class="num">Incertitude σ</th><th>Ce que ça dit</th></tr></thead><tbody></tbody></table></div>
+  </div>
+
+  <div class="grid g2">
+    <div class="card"><h3>Températures</h3><div class="canvaswrap"><canvas id="cv-a1" aria-label="Températures mesurées"></canvas></div><div class="legend" id="lg-a1"></div></div>
+    <div class="card"><h3>Refroidissement (échelle log)</h3><div class="canvaswrap"><canvas id="cv-a2" aria-label="Refroidissement en échelle logarithmique"></canvas></div><div class="legend" id="lg-a2"></div></div>
+  </div>
+</section>
+
+<!-- ===================== RAPPORT ===================== -->
+<section class="panel stack" id="p-rapport" hidden>
+  <div>
+    <h2>Rapport (5 pages), vidéo (120 s) et codes</h2>
+    <p>Critères de cotation : originalité, suivi des consignes, clarté, qualité de l'analyse, qualité des supports.</p>
+  </div>
+
+  <div class="grid g2">
+    <div class="card">
+      <h3>L2 : plan du rapport, 5 pages maximum</h3>
+      <div class="tablewrap"><table>
+        <thead><tr><th>Partie</th><th class="num">Pages</th><th>Contenu</th></tr></thead>
+        <tbody>
+          <tr><td>Motivation</td><td class="num">0,5</td><td>Pourquoi stocker de la chaleur électrique, pourquoi comparer des solides, pourquoi un fer à lisser</td></tr>
+          <tr><td>Conception et dimensionnement</td><td class="num">1,3</td><td>Schéma, équations de dimensionnement, tableau des ordres de grandeur, choix des dimensions des blocs</td></tr>
+          <tr><td>Analyse quantitative</td><td class="num">1,5</td><td>Équations d'analyse, méthode d'incertitude, tableau des résultats avec ± σ</td></tr>
+          <tr><td>Graphiques commentés</td><td class="num">1,3</td><td>Courbes T(t), refroidissement en log, rendements énergétique et exergétique</td></tr>
+          <tr><td>Conclusion</td><td class="num">0,4</td><td>Réponse à la question, limites (inertie du fer, contact, brique non uniforme), pistes</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+    <div class="card">
+      <h3>Équations à décrire</h3>
+      <span class="eq">Dimensionnement
+  m = ρ·L·l·e        C_b = m·cp
+  E_bloc = C_b·(T_cible − T_amb)
+  t_min = (E_bloc + C_f·ΔT_plaque) / P
+  Bi = h·(V/A)/k     t_diff = (e/2)²/α</span>
+      <span class="eq">Premier principe
+  E_el = ∫P dt = m·cp·ΔT_b + C_f·ΔT_p + Q_pertes
+  η_stockage = m·cp·ΔT_b / E_el</span>
+      <span class="eq">Refroidissement
+  T(t) = T_amb + (T_f − T_amb)·exp(−t/τ)
+  τ = m·cp / (h·A)</span>
+      <span class="eq">Second principe
+  S_gen = ΔS_b + ΔS_f + Q/T0
+  Ex_détruite = T0·S_gen
+  Ex_stockée = m·cp·[ΔT − T0·ln(Tf/Ti)]
+  η_ex = Ex_stockée / E_el</span>
+    </div>
+  </div>
+
+  <div class="grid g2">
+    <div class="card">
+      <h3>Figures à prévoir</h3>
+      <ul>
+        <li>Schéma du montage avec les trois sondes et le wattmètre</li>
+        <li>Chauffe et refroidissement des quatre matériaux (<code>analyse.png</code>, panneau 1)</li>
+        <li>Refroidissement en échelle log avec les τ ajustés (panneau 2)</li>
+        <li>Rendements énergétique et exergétique avec barres d'erreur (panneau 3)</li>
+        <li>Tableau des résultats (<code>resultats.csv</code>)</li>
+      </ul>
+      <h3 style="margin-top:14px">Messages que les résultats doivent montrer</h3>
+      <ul>
+        <li>Les plaques du fer stockent plus d'énergie que le bloc : à dire et à chiffrer.</li>
+        <li>η_ex est de l'ordre de 3 % quand η_stockage dépasse 20 % : chauffer à 100 °C avec de l'électricité détruit presque toute l'exergie.</li>
+        <li>Les τ de refroidissement classent les blocs par m·cp / hA.</li>
+        <li>La brique n'est pas uniforme en chauffe (t_diff élevé) : le modèle y est moins fiable.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>L1 : scénario de la vidéo (120 s maximum)</h3>
+      <div class="tl">
+        <div class="t">0 – 10 s</div><div>Question posée : quel matériau garde le mieux la chaleur, et à quel prix thermodynamique ?</div>
+        <div class="t">10 – 35 s</div><div>Montage : fer, bloc, sondes, wattmètre, Arduino. Montrer la balance.</div>
+        <div class="t">35 – 60 s</div><div>Chauffe en accéléré avec la température et les Wh à l'écran.</div>
+        <div class="t">60 – 90 s</div><div>Courbes et tableau : τ, rendements, incertitudes.</div>
+        <div class="t">90 – 110 s</div><div>Interprétation : premier principe (où va l'énergie), second principe (ce qu'on a détruit).</div>
+        <div class="t">110 – 120 s</div><div>Conclusion en une phrase et limites.</div>
+      </div>
+      <p class="small" style="margin-top:8px">Montrer des visages n'est pas obligatoire. La vidéo ne sort pas de l'équipe encadrante sans votre accord.</p>
+      <h3 style="margin-top:14px">L3 : codes à déposer</h3>
+      <ul>
+        <li><code>thermo_lib.py</code> : propriétés, bilans, simulation, Monte-Carlo</li>
+        <li><code>dimensionnement.py</code> : tableau d'ordres de grandeur et simulation</li>
+        <li><code>analyse.py</code> et <code>generer_donnees_demo.py</code> : analyse et jeu de test</li>
+        <li><code>acquisition_arduino.ino</code> : acquisition des sondes</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<script>
+// <PURE>
+const K0 = 273.15;
+
+function simuler(p) {
+  const dt = p.dt || 0.1;
+  const n = Math.floor(p.tfin / dt);
+  const t = new Float64Array(n + 1), Tp = new Float64Array(n + 1), Tb = new Float64Array(n + 1);
+  const P = new Float64Array(n + 1), E = new Float64Array(n + 1);
+  Tp[0] = Tb[0] = p.Tamb;
+  let on = true, tOff = null, tRet = null;
+  for (let i = 0; i < n; i++) {
+    const ti = i * dt;
+    t[i] = ti;
+    if (tOff === null && (Tb[i] >= p.cible || ti >= 3600)) { tOff = ti; tRet = ti + p.attente; }
+    if (tOff !== null) on = false;
+    else if (on && Tp[i] >= p.Tset) on = false;
+    else if (!on && Tp[i] <= p.Tset - p.hyst) on = true;
+    P[i] = on ? p.P : 0;
+    const g = (tRet !== null && ti >= tRet) ? 0 : p.G;
+    Tp[i + 1] = Tp[i] + dt * (P[i] - g * (Tp[i] - Tb[i]) - p.hf * (Tp[i] - p.Tamb)) / p.Cf;
+    Tb[i + 1] = Tb[i] + dt * (g * (Tp[i] - Tb[i]) - p.hb * (Tb[i] - p.Tamb)) / p.Cb;
+  }
+  t[n] = n * dt;
+  P[n] = P[n - 1];
+  for (let i = 0; i < n; i++) E[i + 1] = E[i] + 0.5 * (P[i] + P[i + 1]) * dt;
+  return { t, Tb, Tp, P, E, tOff, tRet };
+}
+
+function interp(x, xs, ys) {
+  if (x <= xs[0]) return ys[0];
+  for (let i = 1; i < xs.length; i++) {
+    if (x <= xs[i]) return ys[i - 1] + (ys[i] - ys[i - 1]) * (x - xs[i - 1]) / (xs[i] - xs[i - 1]);
+  }
+  return ys[ys.length - 1];
+}
+
+function geometrie(L, l, e) {
+  return { V: L * l * e * 1e-9, A: 2 * (L * l + L * e + l * e) * 1e-6 };
+}
+
+function dimensionner(mat, g, ent) {
+  const m = mat.rho * g.V;
+  const Cb = m * mat.cp;
+  const dT = ent.cible - ent.Tamb;
+  const Eb = Cb * dT;
+  const tmin = (Eb + ent.Cf * dT) / ent.P;
+  const s = simuler({ ...ent, Cb, tfin: 2400, dt: 0.1 });
+  const Ewh = s.tOff === null ? NaN : interp(s.tOff, s.t, s.E) / 3600;
+  const Lc = g.V / g.A;
+  const Bi = 10 * Lc / mat.k;
+  const alpha = mat.k / (mat.rho * mat.cp);
+  const tdiff = Math.pow(ent.e * 1e-3 / 2, 2) / alpha;
+  return { m, Cb, Eb, tmin, tOff: s.tOff, Ewh, Bi, tdiff, tau: Cb / ent.hb / 60, sim: s };
+}
+
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function gauss(rng) {
+  let u = 0, v = 0;
+  while (u === 0) u = rng();
+  while (v === 0) v = rng();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+
+function bilan(v) {
+  const T0 = v.Tamb + K0;
+  const C = v.m * v.cp;
+  const Eb = C * (v.Tbf - v.Tbi);
+  const Ef = v.Cf * (v.Tpf - v.Tpi);
+  const Q = v.E - Eb - Ef;
+  const dSb = C * Math.log((v.Tbf + K0) / (v.Tbi + K0));
+  const dSf = v.Cf * Math.log((v.Tpf + K0) / (v.Tpi + K0));
+  const Sg = dSb + dSf + Q / T0;
+  const Exb = C * ((v.Tbf - v.Tbi) - T0 * Math.log((v.Tbf + K0) / (v.Tbi + K0)));
+  return {
+    Eel: v.E, E_bloc: Eb, E_fer: Ef, Q_pertes: Q,
+    eta_bloc: Eb / v.E, eta_ex: Exb / v.E,
+    S_gen: Sg, Ex_detruite: T0 * Sg,
+    tau_min: v.tau / 60, hA: C / v.tau,
+    S_gen_refr: C * (v.Tbf - v.T_fin) / T0 - C * Math.log((v.Tbf + K0) / (v.T_fin + K0))
+  };
+}
+
+function parseCSV(txt) {
+  const lignes = txt.trim().split(/\r?\n/).filter(l => l.trim() !== '');
+  const noms = lignes[0].split(',').map(s => s.trim());
+  const d = {};
+  noms.forEach(n => d[n] = []);
+  for (let i = 1; i < lignes.length; i++) {
+    const c = lignes[i].split(',');
+    noms.forEach((n, j) => {
+      const s = (c[j] || '').trim();
+      d[n].push(s === '' ? NaN : parseFloat(s));
+    });
+  }
+  return d;
+}
+
+function moyenneFenetre(t, y, tc, hw) {
+  let s = 0, k = 0;
+  for (let i = 0; i < t.length; i++) {
+    if (Math.abs(t[i] - tc) <= hw && isFinite(y[i])) { s += y[i]; k++; }
+  }
+  if (!k) throw new Error('aucune mesure autour de t = ' + tc + ' s');
+  return s / k;
+}
+
+function energieElectrique(d, tOff) {
+  const xs = [], ys = [];
+  for (let i = 0; i < d.t_s.length; i++) if (isFinite(d.E_Wh && d.E_Wh[i])) { xs.push(d.t_s[i]); ys.push(d.E_Wh[i]); }
+  if (xs.length < 2) throw new Error('il faut au moins deux valeurs dans la colonne E_Wh');
+  return (interp(tOff, xs, ys) - interp(d.t_s[0], xs, ys)) * 3600;
+}
+
+function regressionRefroidissement(t, Tb, Tamb) {
+  const x = [], y = [];
+  for (let i = 0; i < t.length; i++) if (isFinite(Tb[i]) && Tb[i] - Tamb > 1) { x.push(t[i] - t[0]); y.push(Math.log(Tb[i] - Tamb)); }
+  const n = x.length;
+  if (n < 5) throw new Error('trop peu de points de refroidissement');
+  const mx = x.reduce((a, b) => a + b) / n, my = y.reduce((a, b) => a + b) / n;
+  let sxx = 0, sxy = 0;
+  for (let i = 0; i < n; i++) { sxx += (x[i] - mx) ** 2; sxy += (x[i] - mx) * (y[i] - my); }
+  const pente = sxy / sxx, ord = my - pente * mx;
+  let ss = 0;
+  for (let i = 0; i < n; i++) ss += (y[i] - ord - pente * x[i]) ** 2;
+  const sPente = Math.sqrt(ss / (n - 2) / sxx);
+  return { tau: -1 / pente, uTau: sPente / (pente * pente), T0fit: Tamb + Math.exp(ord), n };
+}
+
+function analyserEssai(d, o) {
+  const t = d.t_s;
+  const Tamb = d.Tamb_C.filter(isFinite).reduce((a, b) => a + b) / d.Tamb_C.filter(isFinite).length;
+  const nom = {
+    m: o.m_g * 1e-3, cp: o.cp,
+    Tbi: moyenneFenetre(t, d.Tb_C, t[0] + 10, 10), Tbf: moyenneFenetre(t, d.Tb_C, o.tRet - 5, 5),
+    Tpi: moyenneFenetre(t, d.Tplaque_C, t[0] + 10, 10), Tpf: moyenneFenetre(t, d.Tplaque_C, o.tRet - 5, 5),
+    Tamb, E: energieElectrique(d, o.tOff), Cf: o.Cf, tau: 0, T_fin: 0
+  };
+  const idx = [];
+  for (let i = 0; i < t.length; i++) if (t[i] >= o.tRet && isFinite(d.Tb_C[i])) idx.push(i);
+  const reg = regressionRefroidissement(idx.map(i => t[i]), idx.map(i => d.Tb_C[i]), Tamb);
+  nom.tau = reg.tau;
+  const fin = idx.slice(-5).map(i => d.Tb_C[i]);
+  nom.T_fin = fin.reduce((a, b) => a + b) / fin.length;
+  const uE = Math.hypot(o.sE * nom.E, o.res * 3600 / Math.sqrt(12) * Math.SQRT2);
+  const sig = {
+    m: o.sm_g * 1e-3, cp: o.ucp * o.cp,
+    Tbi: o.sT, Tbf: o.sT, Tpi: o.sT, Tpf: o.sT, Tamb: o.sT, E: uE,
+    Cf: o.uCf, tau: Math.max(reg.uTau, 0.02 * reg.tau), T_fin: o.sT
+  };
+  const rng = mulberry32(1), N = o.n || 5000;
+  const acc = {};
+  const nominal = bilan(nom);
+  Object.keys(nominal).forEach(k => acc[k] = { n: 0, mean: 0, M2: 0 });
+  for (let i = 0; i < N; i++) {
+    const v = {};
+    Object.keys(nom).forEach(k => v[k] = nom[k] + (sig[k] > 0 ? sig[k] * gauss(rng) : 0));
+    const r = bilan(v);
+    Object.keys(r).forEach(k => {
+      const a = acc[k]; a.n++;
+      const dl = r[k] - a.mean; a.mean += dl / a.n; a.M2 += dl * (r[k] - a.mean);
+    });
+  }
+  const stats = {};
+  Object.keys(acc).forEach(k => stats[k] = { mean: acc[k].mean, sd: Math.sqrt(acc[k].M2 / (acc[k].n - 1)) });
+  return { nom, nominal, stats, reg, Tamb, idx };
+}
+// </PURE>
+
+/* ------------------------------------------------------------------ */
+const $ = id => document.getElementById(id);
+const fr = (x, d = 1) => Number.isFinite(x) ? x.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–';
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+const MATERIAUX = {
+  'Aluminium': { rho: 2700, cp: 900, k: 237, ucp: 0.04 },
+  'Cuivre': { rho: 8960, cp: 385, k: 401, ucp: 0.03 },
+  'Acier': { rho: 7850, cp: 490, k: 45, ucp: 0.06 },
+  'Brique': { rho: 1800, cp: 850, k: 0.7, ucp: 0.10 }
+};
+
+/* ---------- Graphiques ---------- */
+function chart(canvas, o) {
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w || !h) return;
+  canvas.width = w * dpr; canvas.height = h * dpr;
+  const c = canvas.getContext('2d');
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, w, h);
+  const ink = css('--ink'), muted = css('--muted'), line = css('--line');
+  const m = { l: 54, r: 14, t: 12, b: 38 };
+  const pw = w - m.l - m.r, ph = h - m.t - m.b;
+  const fy = o.ylog ? Math.log10 : v => v;
+  let xmin = Infinity, xmax = -Infinity, ymin = Infinity, ymax = -Infinity;
+  o.series.forEach(s => s.x.forEach((x, i) => {
+    const y = s.y[i];
+    if (!isFinite(x) || !isFinite(y) || (o.ylog && y <= 0)) return;
+    xmin = Math.min(xmin, x); xmax = Math.max(xmax, x);
+    ymin = Math.min(ymin, fy(y)); ymax = Math.max(ymax, fy(y));
+  }));
+  if (o.xmin !== undefined) xmin = o.xmin;
+  if (o.xmax !== undefined) xmax = o.xmax;
+  if (o.ymin !== undefined) ymin = fy(o.ymin);
+  if (o.ymax !== undefined) ymax = fy(o.ymax);
+  if (!(xmax > xmin) || !(ymax > ymin)) return;
+  const sx = x => m.l + (x - xmin) / (xmax - xmin) * pw;
+  const sy = y => m.t + ph - (fy(y) - ymin) / (ymax - ymin) * ph;
+  c.font = '11px ' + css('--font-mono');
+  c.strokeStyle = line; c.fillStyle = muted; c.lineWidth = 1;
+  const nice = (a, b, k) => {
+    const r = (b - a) / k, p = Math.pow(10, Math.floor(Math.log10(r)));
+    const q = r / p, s = q < 1.5 ? 1 : q < 3 ? 2 : q < 7 ? 5 : 10;
+    const st = s * p, out = [];
+    for (let v = Math.ceil(a / st) * st; v <= b + 1e-9; v += st) out.push(v);
+    return out;
+  };
+  c.textAlign = 'right'; c.textBaseline = 'middle';
+  if (o.ylog) {
+    for (let e = Math.floor(ymin) - 1; e <= Math.ceil(ymax); e++) {
+      [1, 2, 5].forEach(k => {
+        const v = k * Math.pow(10, e), lv = Math.log10(v);
+        if (lv < ymin - 1e-9 || lv > ymax + 1e-9) return;
+        const yy = m.t + ph - (lv - ymin) / (ymax - ymin) * ph;
+        c.beginPath(); c.moveTo(m.l, yy); c.lineTo(m.l + pw, yy); c.stroke();
+        c.fillText(String(v), m.l - 6, yy);
+      });
+    }
+  } else {
+    nice(ymin, ymax, 5).forEach(v => {
+      const yy = sy(v);
+      c.beginPath(); c.moveTo(m.l, yy); c.lineTo(m.l + pw, yy); c.stroke();
+      c.fillText(String(Math.round(v * 100) / 100), m.l - 6, yy);
+    });
+  }
+  c.textAlign = 'center'; c.textBaseline = 'top';
+  nice(xmin, xmax, 6).forEach(v => {
+    const xx = sx(v);
+    c.beginPath(); c.moveTo(xx, m.t); c.lineTo(xx, m.t + ph); c.stroke();
+    c.fillText(String(Math.round(v * 100) / 100), xx, m.t + ph + 5);
+  });
+  c.fillStyle = ink;
+  c.fillText(o.xlabel || '', m.l + pw / 2, h - 16);
+  c.save(); c.translate(12, m.t + ph / 2); c.rotate(-Math.PI / 2); c.textAlign = 'center'; c.textBaseline = 'top';
+  c.fillText(o.ylabel || '', 0, 0); c.restore();
+  (o.vlines || []).forEach((vl, idx) => {
+    const xx = sx(vl.x);
+    c.save(); c.strokeStyle = muted; c.setLineDash([3, 4]);
+    c.beginPath(); c.moveTo(xx, m.t); c.lineTo(xx, m.t + ph); c.stroke(); c.restore();
+    c.fillStyle = muted; c.textAlign = 'left'; c.textBaseline = 'top';
+    c.fillText(vl.label, xx + 4, m.t + 2 + 14 * (idx % 2));
+  });
+  c.save(); c.beginPath(); c.rect(m.l, m.t, pw, ph); c.clip();
+  o.series.forEach(s => {
+    c.strokeStyle = s.color; c.fillStyle = s.color; c.lineWidth = s.width || 2;
+    c.setLineDash(s.dash || []);
+    if (s.points) {
+      s.x.forEach((x, i) => {
+        if (!isFinite(x) || !isFinite(s.y[i]) || (o.ylog && s.y[i] <= 0)) return;
+        c.beginPath(); c.arc(sx(x), sy(s.y[i]), 1.6, 0, 6.3); c.fill();
+      });
+    } else {
+      c.beginPath(); let up = false;
+      s.x.forEach((x, i) => {
+        const y = s.y[i];
+        if (!isFinite(x) || !isFinite(y) || (o.ylog && y <= 0)) { up = false; return; }
+        if (!up) { c.moveTo(sx(x), sy(y)); up = true; } else c.lineTo(sx(x), sy(y));
+      });
+      c.stroke();
+    }
+  });
+  c.restore();
+}
+function legende(id, items) {
+  $(id).innerHTML = items.map(s => `<span><i style="background:${s.color};${s.dash ? 'opacity:.6' : ''}"></i>${s.label}</span>`).join('');
+}
+function decimer(s, pas) {
+  const x = [], Tb = [], Tp = [], P = [];
+  for (let i = 0; i < s.t.length; i += pas) { x.push(s.t[i] / 60); Tb.push(s.Tb[i]); Tp.push(s.Tp[i]); P.push(s.P[i]); }
+  return { x, Tb, Tp, P };
+}
+
+/* ---------- Onglet Projet ---------- */
+function dessinerAllure() {
+  const s = simuler({ P: 50, Cf: 150, Cb: 91, G: 5, hf: 0.12, hb: 0.08, Tamb: 20, Tset: 200, hyst: 10, cible: 100, attente: 150, tfin: 2400, dt: 0.2 });
+  const d = decimer(s, 25);
+  const ser = [
+    { x: d.x, y: d.Tb, color: css('--accent'), label: 'bloc' },
+    { x: d.x, y: d.Tp, color: css('--heat'), label: 'plaques du fer', dash: [5, 4] }
+  ];
+  chart($('cv-allure'), { series: ser, xlabel: 't [min]', ylabel: 'T [°C]', xmin: 0, xmax: 40,
+    vlines: [{ x: s.tOff / 60, label: 'débranché' }, { x: s.tRet / 60, label: 'fer écarté' }] });
+  legende('lg-allure', ser);
+}
+
+/* ---------- Onglet Dimensionnement ---------- */
+function lireEntrees() {
+  const v = id => parseFloat($(id).value);
+  return { P: v('in-P'), Cf: v('in-Cf'), G: v('in-G'), hf: v('in-hf'), hb: v('in-hb'), Tamb: v('in-Tamb'),
+    Tset: v('in-Tset'), hyst: v('in-hyst'), cible: v('in-cible'), attente: v('in-attente'), e: v('in-e') };
+}
+function lireMateriaux() {
+  const out = {};
+  document.querySelectorAll('#tb-mat tbody tr').forEach(tr => {
+    const nom = tr.dataset.nom;
+    out[nom] = {};
+    tr.querySelectorAll('input').forEach(i => out[nom][i.dataset.k] = parseFloat(i.value));
+  });
+  return out;
+}
+function majDimensionnement() {
+  const ent = lireEntrees();
+  const g = geometrie(parseFloat($('in-L').value), parseFloat($('in-l').value), parseFloat($('in-e').value));
+  const mats = lireMateriaux();
+  const tb = document.querySelector('#tb-res tbody');
+  let eMin = Infinity, res = {}, alertes = [];
+  tb.innerHTML = '';
+  Object.keys(mats).forEach(nom => {
+    const r = dimensionner(mats[nom], g, ent);
+    res[nom] = r;
+    eMin = Math.min(eMin, r.Ewh);
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${nom}</td><td class="num">${fr(r.m * 1e3, 0)}</td><td class="num">${fr(r.Cb, 0)}</td><td class="num">${fr(r.Eb / 1e3, 1)}</td>` +
+      `<td class="num">${fr(r.tmin, 0)}</td><td class="num">${fr(r.tOff, 0)}</td><td class="num">${fr(r.Ewh, 2)}</td>` +
+      `<td class="num">${fr(r.Bi, 4)}</td><td class="num">${fr(r.tdiff, 0)}</td><td class="num">${fr(r.tau, 0)}</td>`;
+    tb.appendChild(tr);
+    if (r.tdiff > 0.25 * r.tOff) alertes.push(`${nom} : t_diff (${fr(r.tdiff, 0)} s) est de l'ordre de la durée de chauffe, le bloc ne sera pas uniforme. Sonde au centre et interprétation prudente.`);
+    if (r.Bi >= 0.1) alertes.push(`${nom} : Bi = ${fr(r.Bi, 3)} ≥ 0,1, le modèle à température uniforme est discutable pour le refroidissement.`);
+    if (r.Cb < ent.Cf) alertes.push(`${nom} : C_b (${fr(r.Cb, 0)} J/K) est inférieure à C_f (${fr(ent.Cf, 0)} J/K), les plaques du fer stockent plus d'énergie que le bloc.`);
+  });
+  const resReq = 0.02 * eMin;
+  alertes.unshift(`Énergie minimale à mesurer : ${fr(eMin, 2)} Wh. Pour que la lecture du wattmètre pèse moins de 2 %, sa résolution doit être ≤ ${fr(resReq, 2)} Wh. Un compteur qui affiche 1 Wh ne convient pas ; prenez une prise qui enregistre la puissance ou un modèle à 0,01 Wh.`);
+  $('dim-alertes').innerHTML = alertes.map(a => `<div class="alert">${a}</div>`).join('');
+  const nomSim = $('in-matsim').value || Object.keys(mats)[0];
+  const r = res[nomSim];
+  const d = decimer(r.sim, 25);
+  const ser = [
+    { x: d.x, y: d.Tb, color: css('--accent'), label: 'bloc' },
+    { x: d.x, y: d.Tp, color: css('--heat'), label: 'plaques du fer', dash: [5, 4] }
+  ];
+  chart($('cv-sim'), { series: ser, xlabel: 't [min]', ylabel: 'T [°C]', xmin: 0, xmax: 40, ymin: 0,
+    vlines: [{ x: r.tOff / 60, label: 'débranché' }, { x: r.sim.tRet / 60, label: 'fer écarté' }] });
+  legende('lg-sim', ser);
+  $('kpi-sim').innerHTML = [
+    ['Masse', fr(r.m * 1e3, 0) + ' g'], ['Capacité C_b', fr(r.Cb, 0) + ' J/K'], ['Durée de chauffe', fr(r.tOff / 60, 1) + ' min'],
+    ['Énergie à lire', fr(r.Ewh, 2) + ' Wh'], ['τ de refroidissement', fr(r.tau, 0) + ' min']
+  ].map(([l, v]) => `<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('');
+}
+
+/* ---------- Onglet Protocole ---------- */
+const ETAPES = [
+  ['Avant de commencer', [
+    'Lire la puissance et la tension sur l\'étiquette du fer ; noter si la température est réglable ou fixe.',
+    'Valider l\'expérience avec l\'équipe encadrante (230 V, surfaces chaudes) et demander le prêt de matériel de mesure si besoin.',
+    'Vérifier au multimètre qu\'il n\'y a aucune continuité entre les plaques et les broches de la fiche.',
+    'Contrôler les trois sondes K : 0 °C (eau glacée) et environ 100 °C (eau bouillante), noter les écarts.',
+    'Vérifier la résolution du wattmètre (≤ 0,1 Wh, ou prise qui enregistre la puissance).'
+  ]],
+  ['Préparation des blocs et du montage', [
+    'Découper ou usiner les blocs au même volume (par exemple 100 × 25 × 15 mm) ; sécher la brique à l\'avance.',
+    'Percer un trou de sonde au centre de chaque bloc (petit diamètre, profondeur à mi-épaisseur) ; fixer la sonde avec un peu de pâte thermique.',
+    'Peser chaque bloc (balance de précision) et noter la masse et l\'incertitude de lecture.',
+    'Poser le fer sur une surface résistante à la chaleur ; entourer le bloc de laine de roche (pas de polystyrène).',
+    'Fixer une sonde sur une plaque (ruban Kapton) et placer la sonde d\'ambiance à l\'écart du fer.',
+    'Brancher l\'Arduino, lancer l\'acquisition et vérifier que les trois températures s\'affichent.'
+  ]],
+  ['Essai à vide (capacité du fer)', [
+    'Fer fermé sans bloc, mêmes sondes et même isolation ; relever E (Wh) au départ.',
+    'Chauffer jusqu\'à ce que la plaque ait pris environ 40 K, relever E et la température de plaque.',
+    'Débrancher et laisser refroidir complètement avant l\'essai suivant. Calculer C_f = E·3600 / ΔT (onglet Analyse).'
+  ]],
+  ['Essai avec un bloc (à répéter pour chaque matériau)', [
+    'Partir d\'un bloc et d\'un fer à température ambiante (écart < 1 K).',
+    'Serrer le bloc entre les plaques avec une feuille d\'aluminium ou de la pâte thermique silicone.',
+    'Noter E_Wh, lancer l\'enregistrement, brancher le fer. Relever E_Wh toutes les 30 s.',
+    'À la température cible du bloc (environ 100 °C), débrancher et noter l\'instant t_off et la valeur E_Wh exacte.',
+    'Garder le fer serré environ 150 s pour équilibrer plaques et bloc, puis écarter le fer et noter t_retrait.',
+    'Enregistrer le refroidissement du bloc seul dans la laine de roche pendant 30 à 45 min.',
+    'Sauvegarder le CSV (un fichier par essai) et laisser tout refroidir avant de toucher.'
+  ]],
+  ['Essais complémentaires', [
+    'Répéter deux fois l\'aluminium pour estimer la dispersion entre essais.',
+    'Optionnel, régime établi : laisser l\'aluminium branché jusqu\'au palier du thermostat ; la puissance moyenne donne directement les pertes.'
+  ]],
+  ['Après les mesures', [
+    'Remplir config.json (masses, t_off, t_retrait, fichiers) puis lancer <code>python analyse.py config.json</code>.',
+    'Contrôler que les pertes Q sont positives et que le bilan se ferme ; sinon vérifier E_el, C_f et les températures.',
+    'Préparer les figures, le tableau de résultats et le tournage de la vidéo.'
+  ]]
+];
+function etatChecks() { try { return JSON.parse(localStorage.getItem('thermo-checks') || '{}'); } catch (e) { return {}; } }
+function sauverChecks(o) { try { localStorage.setItem('thermo-checks', JSON.stringify(o)); } catch (e) { /* stockage indisponible */ } }
+function construireProtocole() {
+  const etat = etatChecks();
+  let total = 0, n = 0;
+  $('steps').innerHTML = ETAPES.map((g, gi) => {
+    const items = g[1].map((txt, i) => {
+      const id = `s${gi}-${i}`; total++; if (etat[id]) n++;
+      return `<li class="${etat[id] ? 'done' : ''}"><label><input type="checkbox" id="${id}" ${etat[id] ? 'checked' : ''}><span>${txt}</span></label></li>`;
+    }).join('');
+    return `<div class="card"><h3>${g[0]}</h3><ul class="steps">${items}</ul></div>`;
+  }).join('');
+  document.querySelectorAll('#steps input').forEach(inp => inp.addEventListener('change', () => {
+    const e = etatChecks(); e[inp.id] = inp.checked; sauverChecks(e);
+    inp.closest('li').classList.toggle('done', inp.checked);
+    majProgres();
+  }));
+  majProgres();
+}
+function majProgres() {
+  const all = document.querySelectorAll('#steps input');
+  const done = document.querySelectorAll('#steps input:checked').length;
+  $('bar-prog').style.width = (all.length ? 100 * done / all.length : 0) + '%';
+  $('txt-prog').textContent = `${done} étape(s) sur ${all.length}`;
+}
+
+/* ---------- Onglet Analyse ---------- */
+function exempleCSV() {
+  const mat = MATERIAUX['Aluminium'];
+  const g = geometrie(100, 25, 15);
+  const m = mat.rho * g.V;
+  const s = simuler({ P: 48, Cf: 165, Cb: m * mat.cp * 1.03, G: 4.5, hf: 0.15, hb: 0.07, Tamb: 21, Tset: 200, hyst: 10, cible: 100, attente: 150, tfin: 2400, dt: 0.1 });
+  const rng = mulberry32(7), q = (x, r) => Math.round(x / r) * r;
+  const tOff = Math.round(s.tOff / 5) * 5, tRet = Math.round(s.tRet / 5) * 5;
+  const lignes = ['t_s,Tb_C,Tplaque_C,Tamb_C,E_Wh'];
+  for (let t = 0; t <= 2400; t += 5) {
+    const i = Math.round(t / 0.1);
+    const Tb = q(s.Tb[i] + 0.3 * gauss(rng), 0.25), Tp = q(s.Tp[i] + 0.3 * gauss(rng), 0.25), Ta = q(21 + 0.15 * gauss(rng), 0.25);
+    const lu = t % 30 === 0 || t === tOff;
+    lignes.push(`${t},${Tb.toFixed(2)},${Tp.toFixed(2)},${Ta.toFixed(2)},${lu ? q(s.E[i] / 3600, 0.01).toFixed(2) : ''}`);
+  }
+  return { csv: lignes.join('\n'), m: m * 1e3, tOff, tRet };
+}
+const EXPL = {
+  Eel: 'Énergie lue au wattmètre jusqu\'au débranchement',
+  E_bloc: 'Chaleur réellement stockée dans le bloc (m·cp·ΔT)',
+  E_fer: 'Chaleur stockée dans les plaques du fer (C_f·ΔT)',
+  Q_pertes: 'Reste du bilan : doit être positif',
+  eta_bloc: 'Part de l\'électricité stockée dans le bloc',
+  eta_ex: 'Part de l\'électricité encore récupérable en travail',
+  S_gen: 'Entropie créée pendant la chauffe',
+  Ex_detruite: 'T0·S_gen : travail potentiel perdu',
+  tau_min: 'Constante de temps du bloc seul',
+  hA: 'Pertes du bloc vers l\'ambiance par kelvin',
+  S_gen_refr: 'Entropie créée quand le bloc cède sa chaleur à l\'ambiance'
+};
+const LIB = [
+  ['Eel', 'E_el [kJ]', 1e-3, 2], ['E_bloc', 'E stockée bloc [kJ]', 1e-3, 2], ['E_fer', 'E stockée fer [kJ]', 1e-3, 2],
+  ['Q_pertes', 'Pertes Q [kJ]', 1e-3, 2], ['eta_bloc', 'η stockage bloc [-]', 1, 3], ['eta_ex', 'η exergétique bloc [-]', 1, 4],
+  ['S_gen', 'S_gen chauffe [J/K]', 1, 1], ['Ex_detruite', 'Exergie détruite [kJ]', 1e-3, 2], ['tau_min', 'τ refroidissement [min]', 1, 1],
+  ['hA', 'hA [W/K]', 1, 3], ['S_gen_refr', 'S_gen refroidissement [J/K]', 1, 2]
+];
+function lancerAnalyse() {
+  const w = $('a-warn'); w.innerHTML = '';
+  try {
+    const d = parseCSV($('in-csv').value);
+    ['t_s', 'Tb_C', 'Tplaque_C', 'Tamb_C', 'E_Wh'].forEach(n => { if (!d[n]) throw new Error('colonne manquante : ' + n); });
+    const num = id => parseFloat($(id).value);
+    const mat = lireMateriaux()[$('a-mat').value];
+    const o = { m_g: num('a-m'), cp: mat.cp, ucp: mat.ucp, tOff: num('a-toff'), tRet: num('a-tret'), Cf: num('a-Cf'), uCf: num('a-uCf'),
+      sT: num('a-sT'), sm_g: num('a-sm'), sE: num('a-sE'), res: num('a-res'), n: 5000 };
+    const r = analyserEssai(d, o);
+    const tb = document.querySelector('#tb-a tbody');
+    tb.innerHTML = LIB.map(([k, lib, f, dec]) => `<tr><td>${lib}</td><td class="num">${fr(r.stats[k].mean * f, dec)}</td><td class="num">± ${fr(r.stats[k].sd * f, dec)}</td><td>${EXPL[k]}</td></tr>`).join('');
+    if (r.stats.Q_pertes.mean < 0) w.innerHTML = '<div class="alert danger"><strong>Bilan non fermé</strong>Les pertes sont négatives : vérifiez E_el, C_f, les températures et les instants t_off et t_retrait.</div>';
+    const t = d.t_s, ser1 = [
+      { x: t.map(x => x / 60), y: d.Tb_C, color: css('--accent'), label: 'bloc' },
+      { x: t.map(x => x / 60), y: d.Tplaque_C, color: css('--heat'), label: 'plaque du fer', dash: [5, 4] },
+      { x: t.map(x => x / 60), y: d.Tamb_C, color: css('--muted'), label: 'ambiante' }
+    ];
+    chart($('cv-a1'), { series: ser1, xlabel: 't [min]', ylabel: 'T [°C]', vlines: [{ x: o.tOff / 60, label: 't_off' }, { x: o.tRet / 60, label: 'retrait' }] });
+    legende('lg-a1', ser1);
+    const xs = r.idx.map(i => t[i] - o.tRet), ys = r.idx.map(i => d.Tb_C[i] - r.Tamb);
+    const ser2 = [
+      { x: xs, y: ys, color: css('--accent'), label: 'mesures', points: true },
+      { x: xs, y: xs.map(x => (r.reg.T0fit - r.Tamb) * Math.exp(-x / r.reg.tau)), color: css('--heat'), label: `ajustement, τ = ${fr(r.reg.tau / 60, 1)} min` }
+    ];
+    chart($('cv-a2'), { series: ser2, ylog: true, xlabel: 't depuis le retrait [s]', ylabel: 'Tb − Tamb [K]' });
+    legende('lg-a2', ser2);
+  } catch (err) {
+    w.innerHTML = `<div class="alert danger"><strong>Analyse impossible</strong>${err.message}</div>`;
+  }
+}
+function majCf() {
+  const Cf = parseFloat($('c-E').value) * 3600 / parseFloat($('c-dT').value);
+  $('c-out').textContent = `C_f ≈ ${fr(Cf, 0)} J/K`;
+}
+function chargerExemple() {
+  const ex = exempleCSV();
+  $('in-csv').value = ex.csv;
+  $('a-mat').value = 'Aluminium';
+  $('a-m').value = ex.m.toFixed(2);
+  $('a-toff').value = ex.tOff; $('a-tret').value = ex.tRet;
+  $('a-Cf').value = 175; $('a-uCf').value = 25;
+  lancerAnalyse();
+}
+
+/* ---------- Navigation et initialisation ---------- */
+const ONGLETS = ['projet', 'dimensionnement', 'protocole', 'analyse', 'rapport'];
+function afficher(nom) {
+  if (!ONGLETS.includes(nom)) nom = 'projet';
+  ONGLETS.forEach(n => { $('p-' + n).hidden = n !== nom; });
+  document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === nom)));
+  requestAnimationFrame(() => {
+    if (nom === 'projet') dessinerAllure();
+    if (nom === 'dimensionnement') majDimensionnement();
+    if (nom === 'analyse') lancerAnalyse();
+  });
+}
+function init() {
+  const tbm = document.querySelector('#tb-mat tbody');
+  Object.keys(MATERIAUX).forEach(nom => {
+    const p = MATERIAUX[nom];
+    const tr = document.createElement('tr'); tr.dataset.nom = nom;
+    tr.innerHTML = `<td>${nom}</td>` + ['rho', 'cp', 'k', 'ucp'].map(k => `<td class="num"><input data-k="${k}" type="number" step="any" value="${p[k]}" aria-label="${k} ${nom}"></td>`).join('');
+    tbm.appendChild(tr);
+  });
+  ['in-matsim', 'a-mat'].forEach(id => $(id).innerHTML = Object.keys(MATERIAUX).map(n => `<option>${n}</option>`).join(''));
+  document.querySelectorAll('#p-dimensionnement input, #p-dimensionnement select').forEach(el => el.addEventListener('input', majDimensionnement));
+  document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => { location.hash = b.dataset.tab; }));
+  window.addEventListener('hashchange', () => afficher(location.hash.slice(1)));
+  window.addEventListener('resize', () => afficher(location.hash.slice(1)));
+  if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => afficher(location.hash.slice(1)));
+  $('btn-run').addEventListener('click', lancerAnalyse);
+  $('btn-demo').addEventListener('click', chargerExemple);
+  $('in-file').addEventListener('change', e => {
+    const f = e.target.files[0]; if (!f) return;
+    const rd = new FileReader();
+    rd.onload = () => { $('in-csv').value = rd.result; lancerAnalyse(); };
+    rd.readAsText(f);
+  });
+  ['c-E', 'c-dT'].forEach(id => $(id).addEventListener('input', majCf));
+  majCf();
+  construireProtocole();
+  chargerExemple();
+  const jours = Math.ceil((new Date(2026, 11, 20, 23, 59) - new Date()) / 864e5);
+  $('echeance').textContent = jours > 0 ? `Dépôt le 20 décembre : ${jours} jours` : 'Date de dépôt passée (20 décembre)';
+  afficher(location.hash.slice(1));
+}
+init();
+</script>
+</body>
+</html>
